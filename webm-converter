@@ -1,0 +1,561 @@
+#!/bin/zsh
+
+# WebM Video Converter - Interface interativa completa
+# Conversor profissional de vídeos para WebM com VP9
+
+# Colors for terminal output
+BLUE='\033[0;34m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+PURPLE='\033[0;95m'
+NC='\033[0m'
+
+# Default configuration for WebM
+DEFAULT_MAX_WIDTH="1920"
+DEFAULT_OUTPUT_DIR="webm_output"
+DEFAULT_QUALITY="30"        # CRF value for VP9 (lower = better quality)
+DEFAULT_SPEED="2"           # VP9 encoding speed
+DEFAULT_TWO_PASS="true"     # Use two-pass encoding
+DEFAULT_RECURSIVE="false"
+DEFAULT_SKIP_EXISTING="true"
+
+# Human readable size function
+HUMAN_SIZE() {
+    if command -v numfmt >/dev/null 2>&1; then
+        numfmt --to=iec --suffix=B "$1"
+    else
+        if [ "$1" -lt 1024 ]; then
+            echo "${1}B"
+        elif [ "$1" -lt 1048576 ]; then
+            echo "$((1 * 100 / 1024)).$(( (1 * 1000 / 1024) % 10))KB"
+        elif [ "$1" -lt 1073741824 ]; then
+            echo "$((1 * 100 / 1048576)).$(( (1 * 1000 / 1048576) % 10))MB"
+        else
+            echo "$((1 * 100 / 1073741824)).$(( (1 * 1000 / 1073741824) % 10))GB"
+        fi
+    fi
+}
+
+# Function to display header
+show_header() {
+    clear
+    echo -e "${MAGENTA}╔═══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${MAGENTA}║                   ${PURPLE}WebM Video Converter${MAGENTA}                   ║${NC}"
+    echo -e "${MAGENTA}║            ${YELLOW}VP9 - Compressão Superior para Web${MAGENTA}              ║${NC}"
+    echo -e "${MAGENTA}╚═══════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+# Function to select directory
+select_directory() {
+    show_header
+    echo -e "${BLUE}📁 Seleção de Diretório${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "1) ${GREEN}Usar diretório atual${NC} ($(pwd))"
+    echo -e "2) ${CYAN}Digitar caminho manualmente${NC}"
+    echo -e "3) ${MAGENTA}Navegar pelos diretórios${NC}"
+    echo ""
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha uma opção (1-3): ${NC}"
+        read choice
+        
+        case $choice in
+            1)
+                WORK_DIR="$(pwd)"
+                break
+                ;;
+            2)
+                echo -n -e "${CYAN}Digite o caminho completo do diretório: ${NC}"
+                read input_dir
+                if [[ -d "$input_dir" ]]; then
+                    WORK_DIR="$input_dir"
+                    break
+                else
+                    echo -e "${RED}❌ Diretório não encontrado: $input_dir${NC}"
+                    echo -n "Pressione Enter para tentar novamente..."
+                    read
+                fi
+                ;;
+            3)
+                echo -e "\n${CYAN}Digite o caminho do diretório:${NC}"
+                echo -n -e "${CYAN}Diretório: ${NC}"
+                read input_dir
+                if [[ -d "$input_dir" ]]; then
+                    WORK_DIR="$input_dir"
+                    break
+                else
+                    echo -e "${RED}❌ Diretório não encontrado: $input_dir${NC}"
+                    echo -n "Pressione Enter para tentar novamente..."
+                    read
+                fi
+                ;;
+            *)
+                echo -e "${RED}❌ Opção inválida. Digite 1, 2 ou 3.${NC}"
+                ;;
+        esac
+    done
+}
+
+# Function to configure settings
+configure_settings() {
+    show_header
+    echo -e "${BLUE}⚙️  Configurações de Conversão WebM${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    
+    # Max width
+    echo -n -e "${CYAN}Resolução máxima (largura em pixels)${NC} [${DEFAULT_MAX_WIDTH}]: "
+    read input_width
+    MAX_WIDTH="${input_width:-$DEFAULT_MAX_WIDTH}"
+    
+    # Quality (CRF)
+    echo -n -e "${CYAN}Qualidade CRF (4-63, menor=melhor)${NC} [${DEFAULT_QUALITY}]: "
+    read input_quality
+    QUALITY="${input_quality:-$DEFAULT_QUALITY}"
+    
+    # Speed selection
+    echo ""
+    echo -e "${YELLOW}Velocidade de codificação VP9:${NC}"
+    echo -e "1) ${RED}0${NC} - Muito lento, máxima qualidade"
+    echo -e "2) ${YELLOW}1${NC} - Lento, alta qualidade"
+    echo -e "3) ${GREEN}2${NC} - Balanço ideal (recomendado)"
+    echo -e "4) ${CYAN}4${NC} - Rápido, boa qualidade"
+    echo -e "5) ${MAGENTA}8${NC} - Muito rápido, menor qualidade"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-5): ${NC}"
+        read speed_choice
+        case $speed_choice in
+            1) SPEED="0"; break ;;
+            2) SPEED="1"; break ;;
+            3) SPEED="2"; break ;;
+            4) SPEED="4"; break ;;
+            5) SPEED="8"; break ;;
+            "") SPEED="$DEFAULT_SPEED"; break ;;
+            *) echo -e "${RED}❌ Digite 1-5${NC}" ;;
+        esac
+    done
+    
+    # Two-pass encoding
+    echo ""
+    echo -e "${YELLOW}Usar codificação two-pass?${NC}"
+    echo -e "1) ${GREEN}Sim${NC} - Melhor qualidade (mais lento)"
+    echo -e "2) ${CYAN}Não${NC} - Mais rápido (menor qualidade)"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-2): ${NC}"
+        read pass_choice
+        case $pass_choice in
+            1) TWO_PASS="true"; break ;;
+            2) TWO_PASS="false"; break ;;
+            "") TWO_PASS="$DEFAULT_TWO_PASS"; break ;;
+            *) echo -e "${RED}❌ Digite 1 ou 2${NC}" ;;
+        esac
+    done
+    
+    # Output directory
+    echo ""
+    echo -n -e "${CYAN}Diretório de saída${NC} [${DEFAULT_OUTPUT_DIR}]: "
+    read input_output
+    OUTPUT_DIR="${input_output:-$DEFAULT_OUTPUT_DIR}"
+    
+    # Recursive search
+    echo ""
+    echo -e "${YELLOW}Buscar vídeos em subdiretórios?${NC}"
+    echo -e "1) ${GREEN}Não${NC} (apenas no diretório atual)"
+    echo -e "2) ${CYAN}Sim${NC} (incluir subdiretórios)"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-2): ${NC}"
+        read recursive_choice
+        case $recursive_choice in
+            1) RECURSIVE="false"; break ;;
+            2) RECURSIVE="true"; break ;;
+            "") RECURSIVE="$DEFAULT_RECURSIVE"; break ;;
+            *) echo -e "${RED}❌ Digite 1 ou 2${NC}" ;;
+        esac
+    done
+    
+    # Skip existing
+    echo ""
+    echo -e "${YELLOW}Pular arquivos já existentes?${NC}"
+    echo -e "1) ${GREEN}Sim${NC} (recomendado)"
+    echo -e "2) ${CYAN}Não${NC} (substituir existentes)"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-2): ${NC}"
+        read skip_choice
+        case $skip_choice in
+            1) SKIP_EXISTING="true"; break ;;
+            2) SKIP_EXISTING="false"; break ;;
+            "") SKIP_EXISTING="$DEFAULT_SKIP_EXISTING"; break ;;
+            *) echo -e "${RED}❌ Digite 1 ou 2${NC}" ;;
+        esac
+    done
+}
+
+# Function to show summary
+show_summary() {
+    show_header
+    echo -e "${BLUE}📋 Resumo das Configurações${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${CYAN}Diretório de origem:${NC} $WORK_DIR"
+    echo -e "${CYAN}Diretório de saída:${NC} $OUTPUT_DIR"
+    echo -e "${CYAN}Resolução máxima:${NC} ${MAX_WIDTH}px"
+    echo -e "${CYAN}Qualidade CRF:${NC} $QUALITY (menor = melhor)"
+    echo -e "${CYAN}Velocidade VP9:${NC} $SPEED"
+    echo -e "${CYAN}Two-pass:${NC} $([ "$TWO_PASS" = "true" ] && echo "${GREEN}Sim${NC}" || echo "${RED}Não${NC}")"
+    echo -e "${CYAN}Busca recursiva:${NC} $([ "$RECURSIVE" = "true" ] && echo "${GREEN}Sim${NC}" || echo "${RED}Não${NC}")"
+    echo -e "${CYAN}Pular existentes:${NC} $([ "$SKIP_EXISTING" = "true" ] && echo "${GREEN}Sim${NC}" || echo "${RED}Não${NC}")"
+    echo ""
+    
+    # Count videos - using null delimiter to handle spaces
+    if [ "$RECURSIVE" = "true" ]; then
+        video_count=$(find "$WORK_DIR" -type f \( -iname "*.avi" -o -iname "*.mov" -o -iname "*.mkv" -o -iname "*.flv" -o -iname "*.wmv" -o -iname "*.mp4" -o -iname "*.m4v" -o -iname "*.webm" \) -print0 2>/dev/null | grep -zc .)
+    else
+        video_count=$(find "$WORK_DIR" -maxdepth 1 -type f \( -iname "*.avi" -o -iname "*.mov" -o -iname "*.mkv" -o -iname "*.flv" -o -iname "*.wmv" -o -iname "*.mp4" -o -iname "*.m4v" -o -iname "*.webm" \) -print0 2>/dev/null | grep -zc .)
+    fi
+    
+    echo -e "${MAGENTA}🎬 Vídeos encontrados: $video_count${NC}"
+    echo ""
+    
+    if [ "$video_count" -eq 0 ]; then
+        echo -e "${RED}❌ Nenhum vídeo encontrado no diretório selecionado.${NC}"
+        echo -n "Pressione Enter para voltar..."
+        read
+        return 1
+    fi
+    
+    # Time estimation
+    if [ "$TWO_PASS" = "true" ]; then
+        echo -e "${YELLOW}⚠️  Two-pass WebM pode ser muito lento (2-10x tempo real)${NC}"
+    else
+        echo -e "${YELLOW}⚠️  WebM pode ser lento (0.5-2x tempo real)${NC}"
+    fi
+    echo ""
+    
+    echo -e "${YELLOW}Deseja continuar com a conversão?${NC}"
+    echo -e "1) ${GREEN}Sim, converter agora${NC}"
+    echo -e "2) ${CYAN}Reconfiguar${NC}"
+    echo -e "3) ${RED}Cancelar${NC}"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-3): ${NC}"
+        read confirm_choice
+        case $confirm_choice in
+            1) return 0 ;;
+            2) return 2 ;;
+            3) return 1 ;;
+            *) echo -e "${RED}❌ Digite 1, 2 ou 3${NC}" ;;
+        esac
+    done
+}
+
+# Function to convert videos
+convert_videos() {
+    show_header
+    echo -e "${BLUE}🔄 Convertendo Vídeos para WebM${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    
+    # Check for ffmpeg
+    if ! command -v ffmpeg >/dev/null 2>&1; then
+        echo -e "${RED}❌ ERROR: ffmpeg não está instalado${NC}"
+        echo -e "${YELLOW}Instale no macOS: brew install ffmpeg${NC}"
+        echo ""
+        echo -e "${BLUE}Quer instalar agora? (y/n):${NC}"
+        read -r install_choice
+        if [[ "$install_choice" =~ ^[Yy]$ ]]; then
+            echo -e "${CYAN}Instalando ffmpeg...${NC}"
+            brew install ffmpeg
+            if [ $? -ne 0 ]; then
+                echo -e "${RED}❌ Falha na instalação do ffmpeg${NC}"
+                echo -n "Pressione Enter para sair..."
+                read
+                return 1
+            fi
+            echo -e "${GREEN}✅ ffmpeg instalado com sucesso!${NC}"
+        else
+            echo -n "Pressione Enter para sair..."
+            read
+            return 1
+        fi
+    fi
+    
+    # Check VP9 support
+    echo -e "${CYAN}Verificando suporte ao codec VP9...${NC}"
+    vp9_check=$(ffmpeg -codecs 2>/dev/null | grep "libvpx-vp9" || echo "")
+    if [ -z "$vp9_check" ]; then
+        echo -e "${RED}❌ ERROR: Codec VP9 (libvpx-vp9) não suportado${NC}"
+        echo -e "${YELLOW}Certifique-se que ffmpeg foi compilado com suporte VP9${NC}"
+        echo -n "Pressione Enter para sair..."
+        read
+        return 1
+    fi
+    
+    echo -e "${GREEN}✓ Codec VP9 confirmado${NC}"
+    
+    # Create output directory
+    mkdir -p "$WORK_DIR/$OUTPUT_DIR"
+    
+    # Initialize counters
+    count=0
+    total_original_size=0
+    total_webm_size=0
+    start_time=$(date +%s)
+    
+    # Find video files with better error handling for paths with spaces
+    echo -e "${CYAN}Buscando vídeos...${NC}"
+    
+    # Use proper method to handle filenames with spaces
+    files=()
+    if [ "$RECURSIVE" = "true" ]; then
+        while IFS= read -r -d '' file; do
+            files+=("$file")
+        done < <(find "$WORK_DIR" -type f \( -iname "*.avi" -o -iname "*.mov" -o -iname "*.mkv" -o -iname "*.flv" -o -iname "*.wmv" -o -iname "*.mp4" -o -iname "*.m4v" -o -iname "*.webm" \) -print0 2>/dev/null)
+    else
+        while IFS= read -r -d '' file; do
+            files+=("$file")
+        done < <(find "$WORK_DIR" -maxdepth 1 -type f \( -iname "*.avi" -o -iname "*.mov" -o -iname "*.mkv" -o -iname "*.flv" -o -iname "*.wmv" -o -iname "*.mp4" -o -iname "*.m4v" -o -iname "*.webm" \) -print0 2>/dev/null)
+    fi
+    
+    if [ ${#files[@]} -eq 0 ]; then
+        echo -e "${RED}❌ Nenhum vídeo encontrado${NC}"
+        echo -n "Pressione Enter para continuar..."
+        read
+        return
+    fi
+    
+    echo -e "${CYAN}Processando ${#files[@]} vídeos...${NC}\n"
+    
+    for video in "${files[@]}"; do
+        # Skip files already in output directory
+        case "$video" in
+            */"$OUTPUT_DIR"/*) continue ;;
+        esac
+        
+        # Skip if file doesn't exist (safety check)
+        if [ ! -f "$video" ]; then
+            continue
+        fi
+        
+        filename=$(basename "$video")
+        name_no_ext="${filename%.*}"
+        out_file="$WORK_DIR/$OUTPUT_DIR/${name_no_ext}.webm"
+        
+        # Skip if file exists and SKIP_EXISTING is true
+        if [ "$SKIP_EXISTING" = "true" ] && [ -f "$out_file" ]; then
+            echo -e "${YELLOW}↷ Pulando (já existe):${NC} ${name_no_ext}.webm"
+            continue
+        fi
+        
+        original_size=$(stat -f%z "$video" 2>/dev/null || stat -c%s "$video" 2>/dev/null || echo 0)
+        echo -e "${MAGENTA}🌐 Processando:${NC} $filename"
+        
+        # Get video info
+        duration=$(ffprobe -v quiet -show_entries format=duration -of csv="p=0" "$video" 2>/dev/null || echo "0")
+        
+        if [ "$TWO_PASS" = "true" ]; then
+            # Two-pass encoding for better quality
+            echo "  Pass 1/2 (análise)..."
+            ffmpeg -i "$video" \
+                -c:v libvpx-vp9 \
+                -b:v 0 \
+                -crf "$QUALITY" \
+                -pass 1 \
+                -speed "$SPEED" \
+                -vf "scale='min($MAX_WIDTH,iw)':-2" \
+                -an \
+                -f null \
+                /dev/null 2>/dev/null
+            
+            if [ $? -eq 0 ]; then
+                echo "  Pass 2/2 (codificação)..."
+                ffmpeg -i "$video" \
+                    -c:v libvpx-vp9 \
+                    -b:v 0 \
+                    -crf "$QUALITY" \
+                    -pass 2 \
+                    -speed "$SPEED" \
+                    -vf "scale='min($MAX_WIDTH,iw)':-2" \
+                    -c:a libopus \
+                    -b:a 128k \
+                    -y \
+                    "$out_file" 2>/dev/null
+                
+                conversion_success=$?
+                # Clean up pass files
+                rm -f ffmpeg2pass-*.log ffmpeg2pass-*.log.mbtree 2>/dev/null
+            else
+                conversion_success=1
+                echo -e "${RED}✗ Erro na pass 1${NC}"
+            fi
+        else
+            # Single-pass encoding for speed
+            echo "  Convertendo (single-pass)..."
+            ffmpeg -i "$video" \
+                -c:v libvpx-vp9 \
+                -crf "$QUALITY" \
+                -speed "$SPEED" \
+                -vf "scale='min($MAX_WIDTH,iw)':-2" \
+                -c:a libopus \
+                -b:a 128k \
+                -y \
+                "$out_file" 2>/dev/null
+                
+            conversion_success=$?
+        fi
+
+        if [ $conversion_success -eq 0 ] && [ -f "$out_file" ]; then
+            webm_size=$(stat -f%z "$out_file" 2>/dev/null || stat -c%s "$out_file" 2>/dev/null || echo 0)
+            if [ "$original_size" -gt 0 ] && [ "$webm_size" -gt 0 ]; then
+                reduction=$(( (original_size - webm_size) * 100 / original_size ))
+                duration_min=$((${duration%.*} / 60))
+                echo -e "${GREEN}✓ Sucesso${NC}"
+                echo -e "  Original: $(HUMAN_SIZE "$original_size")"
+                echo -e "  WebM:     $(HUMAN_SIZE "$webm_size")"
+                echo -e "  Redução: ${reduction}%"
+                echo -e "  Duração: ${duration_min}min | Codec: VP9+Opus"
+                count=$((count + 1))
+                total_original_size=$((total_original_size + original_size))
+                total_webm_size=$((total_webm_size + webm_size))
+            else
+                echo -e "${RED}✗ Arquivo inválido${NC}"
+                rm -f "$out_file" 2>/dev/null
+            fi
+        else
+            echo -e "${RED}✗ Erro na conversão${NC}"
+        fi
+        echo ""
+    done
+    
+    # Show final statistics
+    if [ "$count" -gt 0 ]; then
+        end_time=$(date +%s)
+        processing_time=$((end_time - start_time))
+        total_reduction=$(( (total_original_size - total_webm_size) * 100 / total_original_size ))
+        
+        echo -e "${MAGENTA}╔════════════════════════════════════════╗${NC}"
+        echo -e "${MAGENTA}║${GREEN}           CONVERSÃO CONCLUÍDA!         ${MAGENTA}║${NC}"
+        echo -e "${MAGENTA}╚════════════════════════════════════════╝${NC}"
+        echo ""
+        echo -e "${PURPLE}📊 Estatísticas:${NC}"
+        echo -e "  ${CYAN}Vídeos processados:${NC} $count"
+        echo -e "  ${CYAN}Tamanho original total:${NC} $(HUMAN_SIZE "$total_original_size")"
+        echo -e "  ${CYAN}Tamanho WebM total:${NC} $(HUMAN_SIZE "$total_webm_size")"
+        echo -e "  ${CYAN}Redução total:${NC} ${total_reduction}%"
+        echo -e "  ${CYAN}Tempo de processamento:${NC} ${processing_time}s"
+        echo -e "  ${CYAN}Arquivos salvos em:${NC} $WORK_DIR/$OUTPUT_DIR/"
+        echo ""
+    else
+        echo -e "${YELLOW}⚠️  Nenhum vídeo foi convertido${NC}"
+    fi
+    
+    echo -n -e "${YELLOW}Pressione Enter para continuar...${NC}"
+    read
+}
+
+# Main menu function
+main_menu() {
+    while true; do
+        show_header
+        echo -e "${BLUE}🏠 Menu Principal${NC}"
+        echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+        echo ""
+        echo -e "1) ${GREEN}🚀 Conversão rápida${NC} (configurações padrão)"
+        echo -e "2) ${CYAN}⚙️  Conversão personalizada${NC}"
+        echo -e "3) ${MAGENTA}❓ Ajuda${NC}"
+        echo -e "4) ${RED}🚪 Sair${NC}"
+        echo ""
+        
+        echo -n -e "${YELLOW}Escolha uma opção (1-4): ${NC}"
+        read choice
+        
+        case $choice in
+            1)
+                # Quick conversion with defaults
+                select_directory
+                MAX_WIDTH="$DEFAULT_MAX_WIDTH"
+                OUTPUT_DIR="$DEFAULT_OUTPUT_DIR"
+                QUALITY="$DEFAULT_QUALITY"
+                SPEED="$DEFAULT_SPEED"
+                TWO_PASS="$DEFAULT_TWO_PASS"
+                RECURSIVE="$DEFAULT_RECURSIVE"
+                SKIP_EXISTING="$DEFAULT_SKIP_EXISTING"
+                
+                show_summary_result=$(show_summary; echo $?)
+                if [ ${show_summary_result%% *} -eq 0 ]; then
+                    convert_videos
+                fi
+                ;;
+            2)
+                # Custom conversion
+                select_directory
+                configure_settings
+                
+                # Fixed loop logic
+                while true; do
+                    show_summary
+                    summary_result=$?
+                    case $summary_result in
+                        0) convert_videos; break ;;
+                        1) break ;;
+                        2) configure_settings ;;
+                    esac
+                done
+                ;;
+            3)
+                show_header
+                echo -e "${BLUE}📖 Ajuda - WebM Converter${NC}"
+                echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+                echo ""
+                echo -e "${CYAN}Este script converte vídeos para WebM (VP9 + Opus)${NC}"
+                echo -e "${CYAN}com otimizações para máxima compressão e qualidade web.${NC}"
+                echo ""
+                echo -e "${MAGENTA}Formatos suportados:${NC}"
+                echo -e "  • AVI, MOV, MKV, FLV, WMV"
+                echo -e "  • MP4, M4V, WebM (recodificação)"
+                echo ""
+                echo -e "${MAGENTA}Vantagens do WebM:${NC}"
+                echo -e "  • Compressão 10-30% melhor que MP4"
+                echo -e "  • Suporte nativo em navegadores modernos"
+                echo -e "  • Ideal para streaming web"
+                echo -e "  • Codec VP9 de última geração"
+                echo ""
+                echo -e "${MAGENTA}Configurações de qualidade (CRF):${NC}"
+                echo -e "  • 15-25: Alta qualidade (arquivamento)"
+                echo -e "  • 26-35: Boa qualidade (streaming)"
+                echo -e "  • 36-45: Qualidade aceitável (mobile)"
+                echo ""
+                echo -e "${MAGENTA}Velocidades VP9:${NC}"
+                echo -e "  • 0-1: Muito lento, máxima qualidade"
+                echo -e "  • 2: Balanço ideal (recomendado)"
+                echo -e "  • 4-8: Mais rápido, menor qualidade"
+                echo ""
+                echo -e "${MAGENTA}Two-pass vs Single-pass:${NC}"
+                echo -e "  • Two-pass: Melhor qualidade (2x mais lento)"
+                echo -e "  • Single-pass: Mais rápido para testes"
+                echo ""
+                echo -n -e "${YELLOW}Pressione Enter para voltar...${NC}"
+                read
+                ;;
+            4)
+                echo -e "\n${GREEN}👋 Obrigado por usar o WebM Converter!${NC}"
+                exit 0
+                ;;
+            *)
+                echo -e "${RED}❌ Opção inválida. Digite um número de 1 a 4.${NC}"
+                sleep 2
+                ;;
+        esac
+    done
+}
+
+# Start the application
+main_menu

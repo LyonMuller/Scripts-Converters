@@ -1,0 +1,236 @@
+#!/bin/zsh
+
+# Universal Image Converter - WebP & AVIF
+# Permite escolher entre WebP e AVIF com configurações otimizadas
+
+# Colors
+BLUE='\033[0;34m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+PURPLE='\033[0;95m'
+NC='\033[0m'
+
+# Show header
+show_header() {
+    clear
+    echo -e "${CYAN}╔═══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║                ${MAGENTA}Universal Image Converter${CYAN}                   ║${NC}"
+    echo -e "${CYAN}║              ${YELLOW}WebP & AVIF - Próxima Geração${CYAN}                  ║${NC}"
+    echo -e "${CYAN}╚═══════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+# Show format comparison
+show_comparison() {
+    show_header
+    echo -e "${BLUE}📊 Comparação de Formatos${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${GREEN}WebP:${NC}"
+    echo -e "  • ${CYAN}Compressão:${NC} 25-50% menor que JPEG"
+    echo -e "  • ${CYAN}Suporte:${NC} Universal em navegadores modernos"
+    echo -e "  • ${CYAN}Velocidade:${NC} Conversão rápida"
+    echo -e "  • ${CYAN}Ideal para:${NC} Uso geral na web, compatibilidade"
+    echo ""
+    echo -e "${PURPLE}AVIF:${NC}"
+    echo -e "  • ${CYAN}Compressão:${NC} 50% menor que JPEG, 20% menor que WebP"
+    echo -e "  • ${CYAN}Suporte:${NC} Chrome 85+, Firefox 93+, Safari 16+"
+    echo -e "  • ${CYAN}Velocidade:${NC} Conversão mais lenta"
+    echo -e "  • ${CYAN}Ideal para:${NC} Máxima compressão, aplicações modernas"
+    echo ""
+    
+    # Count images in current directory
+    webp_files=$(find . -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.tiff" -o -iname "*.bmp" \) | wc -l | tr -d ' ')
+    avif_files=$(find . -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.tiff" -o -iname "*.bmp" -o -iname "*.webp" \) | wc -l | tr -d ' ')
+    
+    echo -e "${MAGENTA}🖼️  Imagens encontradas:${NC}"
+    echo -e "  • Para WebP: $webp_files imagens"
+    echo -e "  • Para AVIF: $avif_files imagens (inclui WebP existentes)"
+    echo ""
+}
+
+# Main menu
+main_menu() {
+    while true; do
+        show_comparison
+        
+        echo -e "${BLUE}🏠 Menu Principal${NC}"
+        echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+        echo ""
+        echo -e "1) ${GREEN}🚀 WebP Rápido${NC} (compatibilidade universal)"
+        echo -e "2) ${CYAN}⚙️  WebP Personalizado${NC} (configuração detalhada)"
+        echo -e "3) ${PURPLE}🎯 AVIF Rápido${NC} (máxima compressão)"
+        echo -e "4) ${MAGENTA}🛠️  AVIF Personalizado${NC} (configuração detalhada)"
+        echo -e "5) ${BLUE}📋 Comparar Resultados${NC} (converte mesmo arquivo nos dois)"
+        echo -e "6) ${YELLOW}❓ Ajuda${NC}"
+        echo -e "7) ${RED}🚪 Sair${NC}"
+        echo ""
+        
+        echo -n -e "${YELLOW}Escolha uma opção (1-7): ${NC}"
+        read choice
+        
+        case $choice in
+            1)
+                echo -e "\n${GREEN}🚀 Executando WebP Converter (rápido)...${NC}"
+                webp-quick
+                echo -n -e "\n${YELLOW}Pressione Enter para voltar ao menu...${NC}"
+                read
+                ;;
+            2)
+                echo -e "\n${CYAN}⚙️ Executando WebP Converter (personalizado)...${NC}"
+                webp-converter
+                ;;
+            3)
+                echo -e "\n${PURPLE}🎯 Executando AVIF Converter (rápido)...${NC}"
+                avif-quick
+                echo -n -e "\n${YELLOW}Pressione Enter para voltar ao menu...${NC}"
+                read
+                ;;
+            4)
+                echo -e "\n${MAGENTA}🛠️ Executando AVIF Converter (personalizado)...${NC}"
+                avif-converter
+                ;;
+            5)
+                compare_formats
+                ;;
+            6)
+                show_help
+                ;;
+            7)
+                echo -e "\n${GREEN}👋 Obrigado por usar o Image Converter!${NC}"
+                exit 0
+                ;;
+            *)
+                echo -e "${RED}❌ Opção inválida. Digite um número de 1 a 7.${NC}"
+                sleep 2
+                ;;
+        esac
+    done
+}
+
+# Compare formats function
+compare_formats() {
+    show_header
+    echo -e "${BLUE}📋 Comparação de Formatos${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    
+    # Find a sample image
+    sample_image=$(find . -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" \) | head -1)
+    
+    if [ -z "$sample_image" ]; then
+        echo -e "${RED}❌ Nenhuma imagem JPG/PNG encontrada para comparação${NC}"
+        echo -n -e "${YELLOW}Pressione Enter para voltar...${NC}"
+        read
+        return
+    fi
+    
+    echo -e "${CYAN}Imagem selecionada para teste:${NC} $(basename "$sample_image")"
+    
+    filename=$(basename "$sample_image")
+    name_no_ext="${filename%.*}"
+    original_size=$(stat -f%z "$sample_image" 2>/dev/null || stat -c%s "$sample_image" 2>/dev/null || echo 0)
+    
+    echo -e "${CYAN}Tamanho original:${NC} $(numfmt --to=iec --suffix=B $original_size 2>/dev/null || echo "${original_size}B")"
+    echo ""
+    
+    # Create comparison directory
+    mkdir -p "comparison_test"
+    
+    echo -e "${GREEN}Convertendo para WebP...${NC}"
+    magick "$sample_image" \
+        -resize "1920x>" \
+        -strip \
+        -quality 85 \
+        -define webp:method=6 \
+        -define webp:lossless=false \
+        -define webp:alpha-quality=100 \
+        -define webp:auto-filter=true \
+        "comparison_test/${name_no_ext}.webp" 2>/dev/null
+    
+    echo -e "${PURPLE}Convertendo para AVIF...${NC}"
+    magick "$sample_image" \
+        -resize "1920x>" \
+        -strip \
+        -quality 75 \
+        -define avif:speed=6 \
+        -define avif:method=0 \
+        -define avif:yuv-format=420 \
+        "comparison_test/${name_no_ext}.avif" 2>/dev/null
+    
+    # Show results
+    if [ -f "comparison_test/${name_no_ext}.webp" ] && [ -f "comparison_test/${name_no_ext}.avif" ]; then
+        webp_size=$(stat -f%z "comparison_test/${name_no_ext}.webp" 2>/dev/null || stat -c%s "comparison_test/${name_no_ext}.webp" 2>/dev/null || echo 0)
+        avif_size=$(stat -f%z "comparison_test/${name_no_ext}.avif" 2>/dev/null || stat -c%s "comparison_test/${name_no_ext}.avif" 2>/dev/null || echo 0)
+        
+        webp_reduction=$(( (original_size - webp_size) * 100 / original_size ))
+        avif_reduction=$(( (original_size - avif_size) * 100 / original_size ))
+        
+        echo ""
+        echo -e "${CYAN}╔════════════════════════════════════════╗${NC}"
+        echo -e "${CYAN}║${GREEN}           RESULTADOS DA COMPARAÇÃO      ${CYAN}║${NC}"
+        echo -e "${CYAN}╚════════════════════════════════════════╝${NC}"
+        echo ""
+        echo -e "${BLUE}Original:${NC} $(numfmt --to=iec --suffix=B $original_size 2>/dev/null || echo "${original_size}B")"
+        echo -e "${GREEN}WebP:${NC}     $(numfmt --to=iec --suffix=B $webp_size 2>/dev/null || echo "${webp_size}B") (${webp_reduction}% redução)"
+        echo -e "${PURPLE}AVIF:${NC}     $(numfmt --to=iec --suffix=B $avif_size 2>/dev/null || echo "${avif_size}B") (${avif_reduction}% redução)"
+        echo ""
+        
+        if [ "$avif_size" -lt "$webp_size" ]; then
+            avif_better=$(( (webp_size - avif_size) * 100 / webp_size ))
+            echo -e "${MAGENTA}🏆 AVIF é ${avif_better}% menor que WebP${NC}"
+        else
+            webp_better=$(( (avif_size - webp_size) * 100 / avif_size ))
+            echo -e "${MAGENTA}🏆 WebP é ${webp_better}% menor que AVIF${NC}"
+        fi
+        
+        echo ""
+        echo -e "${YELLOW}Arquivos salvos em: comparison_test/${NC}"
+    else
+        echo -e "${RED}❌ Erro na conversão${NC}"
+    fi
+    
+    echo -n -e "\n${YELLOW}Pressione Enter para voltar...${NC}"
+    read
+}
+
+# Help function
+show_help() {
+    show_header
+    echo -e "${BLUE}📖 Ajuda - Image Converter${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${CYAN}Este é um conversor universal que oferece tanto WebP quanto AVIF.${NC}"
+    echo ""
+    echo -e "${MAGENTA}Comandos diretos disponíveis:${NC}"
+    echo -e "  ${GREEN}webp-converter${NC}    - WebP interativo"
+    echo -e "  ${GREEN}webp-quick${NC}        - WebP rápido"
+    echo -e "  ${PURPLE}avif-converter${NC}    - AVIF interativo"
+    echo -e "  ${PURPLE}avif-quick${NC}        - AVIF rápido"
+    echo -e "  ${CYAN}image-converter${NC}   - Este menu universal"
+    echo ""
+    echo -e "${MAGENTA}Quando usar cada formato:${NC}"
+    echo ""
+    echo -e "${GREEN}Use WebP quando:${NC}"
+    echo -e "  • Precisar de máxima compatibilidade"
+    echo -e "  • Conversão rápida é importante"
+    echo -e "  • Suporte a navegadores antigos"
+    echo -e "  • CDNs com otimização WebP automática"
+    echo ""
+    echo -e "${PURPLE}Use AVIF quando:${NC}"
+    echo -e "  • Tamanho de arquivo é prioridade"
+    echo -e "  • Audiência usa navegadores modernos"
+    echo -e "  • Tempo de conversão não é crítico"
+    echo -e "  • Quer a melhor qualidade/tamanho"
+    echo ""
+    echo -e "${YELLOW}Dica:${NC} Use a opção 'Comparar Resultados' para testar!"
+    echo ""
+    echo -n -e "${YELLOW}Pressione Enter para voltar...${NC}"
+    read
+}
+
+# Start the application
+main_menu

@@ -1,0 +1,447 @@
+#!/bin/zsh
+
+# Colors for terminal output
+BLUE='\033[0;34m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+PURPLE='\033[0;95m'
+NC='\033[0m'
+
+# Default configuration for AVIF
+DEFAULT_MAX_WIDTH="1920"
+DEFAULT_OUTPUT_DIR="avif_output"
+DEFAULT_QUALITY="75"        # AVIF works well with lower quality values
+DEFAULT_SPEED="6"           # Encoding speed (0-10, 6 is good balance)
+DEFAULT_RECURSIVE="false"
+DEFAULT_SKIP_EXISTING="true"
+
+# Human readable size function
+HUMAN_SIZE() {
+    if command -v numfmt >/dev/null 2>&1; then
+        numfmt --to=iec --suffix=B "$1"
+    else
+        if [ "$1" -lt 1024 ]; then
+            echo "${1}B"
+        elif [ "$1" -lt 1048576 ]; then
+            echo "$(($1 * 100 / 1024 / 100)).$(( ($1 * 1000 / 1024 / 100) % 10))KB"
+        elif [ "$1" -lt 1073741824 ]; then
+            echo "$(($1 * 100 / 1048576 / 100)).$(( ($1 * 1000 / 1048576 / 100) % 10))MB"
+        else
+            echo "$(($1 * 100 / 1073741824 / 100)).$(( ($1 * 1000 / 1073741824 / 100) % 10))GB"
+        fi
+    fi
+}
+
+# Function to display header
+show_header() {
+    clear
+    echo -e "${PURPLE}╔═══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${PURPLE}║                    ${MAGENTA}AVIF Image Converter${PURPLE}                    ║${NC}"
+    echo -e "${PURPLE}║           ${YELLOW}Compressão superior com formato AV1${PURPLE}              ║${NC}"
+    echo -e "${PURPLE}╚═══════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+# Function to select directory
+select_directory() {
+    show_header
+    echo -e "${BLUE}📁 Seleção de Diretório${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "1) ${GREEN}Usar diretório atual${NC} ($(pwd))"
+    echo -e "2) ${CYAN}Digitar caminho manualmente${NC}"
+    echo -e "3) ${MAGENTA}Navegar pelos diretórios${NC}"
+    echo ""
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha uma opção (1-3): ${NC}"
+        read choice
+        
+        case $choice in
+            1)
+                WORK_DIR="$(pwd)"
+                break
+                ;;
+            2)
+                echo -n -e "${CYAN}Digite o caminho completo do diretório: ${NC}"
+                read input_dir
+                if [[ -d "$input_dir" ]]; then
+                    WORK_DIR="$input_dir"
+                    break
+                else
+                    echo -e "${RED}❌ Diretório não encontrado: $input_dir${NC}"
+                    echo -n "Pressione Enter para tentar novamente..."
+                    read
+                fi
+                ;;
+            3)
+                echo -e "\n${CYAN}Digite o caminho do diretório:${NC}"
+                echo -n -e "${CYAN}Diretório: ${NC}"
+                read input_dir
+                if [[ -d "$input_dir" ]]; then
+                    WORK_DIR="$input_dir"
+                    break
+                else
+                    echo -e "${RED}❌ Diretório não encontrado: $input_dir${NC}"
+                    echo -n "Pressione Enter para tentar novamente..."
+                    read
+                fi
+                ;;
+            *)
+                echo -e "${RED}❌ Opção inválida. Digite 1, 2 ou 3.${NC}"
+                ;;
+        esac
+    done
+}
+
+# Function to configure settings
+configure_settings() {
+    show_header
+    echo -e "${BLUE}⚙️  Configurações de Conversão AVIF${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    
+    # Max width
+    echo -n -e "${CYAN}Largura máxima em pixels${NC} [${DEFAULT_MAX_WIDTH}]: "
+    read input_width
+    MAX_WIDTH="${input_width:-$DEFAULT_MAX_WIDTH}"
+    
+    # Quality
+    echo -n -e "${CYAN}Qualidade (1-100, recomendado: 60-85)${NC} [${DEFAULT_QUALITY}]: "
+    read input_quality
+    QUALITY="${input_quality:-$DEFAULT_QUALITY}"
+    
+    # Encoding speed
+    echo -n -e "${CYAN}Velocidade de codificação (0-10, 0=mais lento/melhor)${NC} [${DEFAULT_SPEED}]: "
+    read input_speed
+    SPEED="${input_speed:-$DEFAULT_SPEED}"
+    
+    # Output directory
+    echo -n -e "${CYAN}Diretório de saída${NC} [${DEFAULT_OUTPUT_DIR}]: "
+    read input_output
+    OUTPUT_DIR="${input_output:-$DEFAULT_OUTPUT_DIR}"
+    
+    # Recursive search
+    echo ""
+    echo -e "${YELLOW}Buscar imagens em subdiretórios?${NC}"
+    echo -e "1) ${GREEN}Não${NC} (apenas no diretório atual)"
+    echo -e "2) ${CYAN}Sim${NC} (incluir subdiretórios)"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-2): ${NC}"
+        read recursive_choice
+        case $recursive_choice in
+            1) RECURSIVE="false"; break ;;
+            2) RECURSIVE="true"; break ;;
+            "") RECURSIVE="$DEFAULT_RECURSIVE"; break ;;
+            *) echo -e "${RED}❌ Digite 1 ou 2${NC}" ;;
+        esac
+    done
+    
+    # Skip existing
+    echo ""
+    echo -e "${YELLOW}Pular arquivos já existentes?${NC}"
+    echo -e "1) ${GREEN}Sim${NC} (recomendado)"
+    echo -e "2) ${CYAN}Não${NC} (substituir existentes)"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-2): ${NC}"
+        read skip_choice
+        case $skip_choice in
+            1) SKIP_EXISTING="true"; break ;;
+            2) SKIP_EXISTING="false"; break ;;
+            "") SKIP_EXISTING="$DEFAULT_SKIP_EXISTING"; break ;;
+            *) echo -e "${RED}❌ Digite 1 ou 2${NC}" ;;
+        esac
+    done
+}
+
+# Function to show summary
+show_summary() {
+    show_header
+    echo -e "${BLUE}📋 Resumo das Configurações${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${CYAN}Diretório de origem:${NC} $WORK_DIR"
+    echo -e "${CYAN}Diretório de saída:${NC} $OUTPUT_DIR"
+    echo -e "${CYAN}Largura máxima:${NC} ${MAX_WIDTH}px"
+    echo -e "${CYAN}Qualidade:${NC} $QUALITY"
+    echo -e "${CYAN}Velocidade de codificação:${NC} $SPEED"
+    echo -e "${CYAN}Busca recursiva:${NC} $([ "$RECURSIVE" = "true" ] && echo "${GREEN}Sim${NC}" || echo "${RED}Não${NC}")"
+    echo -e "${CYAN}Pular existentes:${NC} $([ "$SKIP_EXISTING" = "true" ] && echo "${GREEN}Sim${NC}" || echo "${RED}Não${NC}")"
+    echo ""
+    
+    # Count images - using null delimiter to handle spaces
+    if [ "$RECURSIVE" = "true" ]; then
+        image_count=$(find "$WORK_DIR" -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.tiff" -o -iname "*.bmp" -o -iname "*.webp" \) -print0 2>/dev/null | grep -zc .)
+    else
+        image_count=$(find "$WORK_DIR" -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.tiff" -o -iname "*.bmp" -o -iname "*.webp" \) -print0 2>/dev/null | grep -zc .)
+    fi
+    
+    echo -e "${MAGENTA}🖼️  Imagens encontradas: $image_count${NC}"
+    echo ""
+    
+    if [ "$image_count" -eq 0 ]; then
+        echo -e "${RED}❌ Nenhuma imagem encontrada no diretório selecionado.${NC}"
+        echo -n "Pressione Enter para voltar..."
+        read
+        return 1
+    fi
+    
+    echo -e "${YELLOW}Deseja continuar com a conversão?${NC}"
+    echo -e "1) ${GREEN}Sim, converter agora${NC}"
+    echo -e "2) ${CYAN}Reconfiguar${NC}"
+    echo -e "3) ${RED}Cancelar${NC}"
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-3): ${NC}"
+        read confirm_choice
+        case $confirm_choice in
+            1) return 0 ;;
+            2) return 2 ;;
+            3) return 1 ;;
+            *) echo -e "${RED}❌ Digite 1, 2 ou 3${NC}" ;;
+        esac
+    done
+}
+
+# Function to convert images
+convert_images() {
+    show_header
+    echo -e "${BLUE}🔄 Convertendo Imagens para AVIF${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    
+    # Check for ImageMagick with AVIF support
+    IM_CMD=""
+    if command -v magick >/dev/null 2>&1; then
+        IM_CMD="magick"
+    elif command -v convert >/dev/null 2>&1; then
+        IM_CMD="convert"
+    else
+        echo -e "${RED}❌ ERROR: ImageMagick não está instalado${NC}"
+        echo -e "${YELLOW}Instale no macOS: brew install imagemagick${NC}"
+        echo -n "Pressione Enter para sair..."
+        read
+        return 1
+    fi
+    
+    # Test AVIF support
+    echo -e "${CYAN}Verificando suporte AVIF...${NC}"
+    if ! "$IM_CMD" -list format 2>/dev/null | grep -i avif >/dev/null 2>&1; then
+        echo -e "${RED}❌ ERROR: ImageMagick não tem suporte para AVIF${NC}"
+        echo -e "${YELLOW}Instale com suporte AVIF:${NC}"
+        echo -e "  ${CYAN}brew install libavif${NC}"
+        echo -e "  ${CYAN}brew reinstall imagemagick${NC}"
+        echo -n "Pressione Enter para sair..."
+        read
+        return 1
+    fi
+    
+    echo -e "${GREEN}✓ Suporte AVIF confirmado${NC}"
+    
+    # Create output directory
+    mkdir -p "$WORK_DIR/$OUTPUT_DIR"
+    
+    # Initialize counters
+    count=0
+    total_original_size=0
+    total_avif_size=0
+    
+    # Find image files with better error handling for paths with spaces
+    echo -e "${CYAN}Buscando imagens...${NC}"
+    
+    # Use proper method to handle filenames with spaces
+    files=()
+    if [ "$RECURSIVE" = "true" ]; then
+        while IFS= read -r -d '' file; do
+            files+=("$file")
+        done < <(find "$WORK_DIR" -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.tiff" -o -iname "*.bmp" -o -iname "*.webp" \) -print0 2>/dev/null)
+    else
+        while IFS= read -r -d '' file; do
+            files+=("$file")
+        done < <(find "$WORK_DIR" -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.tiff" -o -iname "*.bmp" -o -iname "*.webp" \) -print0 2>/dev/null)
+    fi
+    
+    if [ ${#files[@]} -eq 0 ]; then
+        echo -e "${RED}❌ Nenhuma imagem encontrada${NC}"
+        echo -n "Pressione Enter para continuar..."
+        read
+        return
+    fi
+    
+    echo -e "${CYAN}Processando ${#files[@]} imagens...${NC}\n"
+    
+    for img in "${files[@]}"; do
+        # Skip files already in output directory
+        case "$img" in
+            */"$OUTPUT_DIR"/*) continue ;;
+        esac
+        
+        # Skip if file doesn't exist (safety check)
+        if [ ! -f "$img" ]; then
+            continue
+        fi
+        
+        filename=$(basename "$img")
+        name_no_ext="${filename%.*}"
+        out_file="$WORK_DIR/$OUTPUT_DIR/${name_no_ext}.avif"
+        
+        # Skip if file exists and SKIP_EXISTING is true
+        if [ "$SKIP_EXISTING" = "true" ] && [ -f "$out_file" ]; then
+            echo -e "${YELLOW}↷ Pulando (já existe):${NC} ${name_no_ext}.avif"
+            continue
+        fi
+        
+        original_size=$(stat -f%z "$img" 2>/dev/null || stat -c%s "$img" 2>/dev/null || echo 0)
+        echo -e "${BLUE}Processando:${NC} $filename"
+        
+        # Convert with AVIF optimized settings - show progress
+        echo -n "  Convertendo... "
+        
+        "$IM_CMD" "$img" \
+            -resize "${MAX_WIDTH}x>" \
+            -strip \
+            -quality "$QUALITY" \
+            -define avif:speed="$SPEED" \
+            -define avif:method=0 \
+            -define avif:yuv-format=420 \
+            "$out_file" 2>/dev/null
+
+        if [ $? -eq 0 ] && [ -f "$out_file" ]; then
+            avif_size=$(stat -f%z "$out_file" 2>/dev/null || stat -c%s "$out_file" 2>/dev/null || echo 0)
+            if [ "$original_size" -gt 0 ] && [ "$avif_size" -gt 0 ]; then
+                reduction=$(( (original_size - avif_size) * 100 / original_size ))
+                echo -e "${GREEN}✓ Sucesso${NC}"
+                echo -e "  Original: $(HUMAN_SIZE "$original_size")"
+                echo -e "  AVIF:     $(HUMAN_SIZE "$avif_size")"
+                echo -e "  Redução: ${reduction}%"
+                count=$((count + 1))
+                total_original_size=$((total_original_size + original_size))
+                total_avif_size=$((total_avif_size + avif_size))
+            else
+                echo -e "${RED}✗ Arquivo inválido${NC}"
+                rm -f "$out_file" 2>/dev/null
+            fi
+        else
+            echo -e "${RED}✗ Erro na conversão${NC}"
+        fi
+        echo ""
+    done
+    
+    # Show final statistics
+    if [ "$count" -gt 0 ]; then
+        total_reduction=$(( (total_original_size - total_avif_size) * 100 / total_original_size ))
+        echo -e "${PURPLE}╔════════════════════════════════════════╗${NC}"
+        echo -e "${PURPLE}║${GREEN}           CONVERSÃO CONCLUÍDA!         ${PURPLE}║${NC}"
+        echo -e "${PURPLE}╚════════════════════════════════════════╝${NC}"
+        echo ""
+        echo -e "${MAGENTA}📊 Estatísticas:${NC}"
+        echo -e "  ${CYAN}Arquivos processados:${NC} $count"
+        echo -e "  ${CYAN}Tamanho original total:${NC} $(HUMAN_SIZE "$total_original_size")"
+        echo -e "  ${CYAN}Tamanho AVIF total:${NC} $(HUMAN_SIZE "$total_avif_size")"
+        echo -e "  ${CYAN}Redução total:${NC} ${total_reduction}%"
+        echo -e "  ${CYAN}Arquivos salvos em:${NC} $WORK_DIR/$OUTPUT_DIR/"
+        echo ""
+    else
+        echo -e "${YELLOW}⚠️  Nenhuma imagem foi convertida${NC}"
+    fi
+    
+    echo -n -e "${YELLOW}Pressione Enter para continuar...${NC}"
+    read
+}
+
+# Main menu function
+main_menu() {
+    while true; do
+        show_header
+        echo -e "${BLUE}🏠 Menu Principal${NC}"
+        echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+        echo ""
+        echo -e "1) ${GREEN}🚀 Conversão rápida${NC} (configurações padrão)"
+        echo -e "2) ${CYAN}⚙️  Conversão personalizada${NC}"
+        echo -e "3) ${MAGENTA}❓ Ajuda${NC}"
+        echo -e "4) ${RED}🚪 Sair${NC}"
+        echo ""
+        
+        echo -n -e "${YELLOW}Escolha uma opção (1-4): ${NC}"
+        read choice
+        
+        case $choice in
+            1)
+                # Quick conversion with defaults
+                select_directory
+                MAX_WIDTH="$DEFAULT_MAX_WIDTH"
+                OUTPUT_DIR="$DEFAULT_OUTPUT_DIR"
+                QUALITY="$DEFAULT_QUALITY"
+                SPEED="$DEFAULT_SPEED"
+                RECURSIVE="$DEFAULT_RECURSIVE"
+                SKIP_EXISTING="$DEFAULT_SKIP_EXISTING"
+                
+                show_summary_result=$(show_summary; echo $?)
+                if [ ${show_summary_result%% *} -eq 0 ]; then
+                    convert_images
+                fi
+                ;;
+            2)
+                # Custom conversion - Fixed the problematic logic
+                select_directory
+                configure_settings
+                
+                # Fixed loop logic
+                while true; do
+                    show_summary
+                    summary_result=$?
+                    case $summary_result in
+                        0) convert_images; break ;;
+                        1) break ;;
+                        2) configure_settings ;;
+                    esac
+                done
+                ;;
+            3)
+                show_header
+                echo -e "${BLUE}📖 Ajuda - AVIF Converter${NC}"
+                echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+                echo ""
+                echo -e "${CYAN}Este script converte imagens para AVIF (AV1 Image File Format)${NC}"
+                echo -e "${CYAN}que oferece compressão superior ao WebP e JPEG.${NC}"
+                echo ""
+                echo -e "${MAGENTA}Formatos suportados:${NC}"
+                echo -e "  • JPG/JPEG"
+                echo -e "  • PNG"
+                echo -e "  • TIFF"
+                echo -e "  • BMP"
+                echo -e "  • WebP"
+                echo ""
+                echo -e "${MAGENTA}Vantagens do AVIF:${NC}"
+                echo -e "  • Compressão 50% melhor que JPEG"
+                echo -e "  • Compressão 20% melhor que WebP"
+                echo -e "  • Suporte a HDR e wide color gamut"
+                echo -e "  • Transparência alfa"
+                echo -e "  • Futuro da web"
+                echo ""
+                echo -e "${MAGENTA}Configurações recomendadas:${NC}"
+                echo -e "  • Qualidade: 60-85 (valores menores que WebP)"
+                echo -e "  • Velocidade: 4-8 (balanço tempo/qualidade)"
+                echo ""
+                echo -n -e "${YELLOW}Pressione Enter para voltar...${NC}"
+                read
+                ;;
+            4)
+                echo -e "\n${GREEN}👋 Obrigado por usar o AVIF Converter!${NC}"
+                exit 0
+                ;;
+            *)
+                echo -e "${RED}❌ Opção inválida. Digite um número de 1 a 4.${NC}"
+                sleep 2
+                ;;
+        esac
+    done
+}
+
+# Start the application
+main_menu
