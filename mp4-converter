@@ -1,5 +1,15 @@
 #!/bin/zsh
 
+# ═══════════════════════════════════════════════════════════════
+# MP4 Converter - Interactive MP4 Video Converter
+# Developed by Lyon Müller
+# Website: https://lyon.dev/
+# GitHub: @lyonmuller
+# 
+# Part of Scripts-Converters Collection
+# High-performance media conversion and optimization tools
+# ═══════════════════════════════════════════════════════════════
+#
 # MP4 Video Converter - Interface interativa completa
 # Conversor profissional de vídeos para MP4 com H.264/H.265
 

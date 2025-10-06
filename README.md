@@ -15,11 +15,19 @@ Esta pasta contém todos os scripts de conversão de imagens e vídeos desenvolv
 - **`webp-quick`** - WebP via linha de comando
 - **`avif-quick`** - AVIF via linha de comando
 
-### 🎬 **Conversores de Vídeo**
+### 🎦 **Conversores de Vídeo**
 
 #### Scripts Principais:
 - **`mp4-converter`** - Conversor MP4 interativo (H.264/H.265)
 - **`webm-converter`** - Conversor WebM interativo (VP9)
+
+### 📷 **Extratores de Frame**
+
+#### Scripts Principais:
+- **`frame-extractor`** - Extrator de frames interativo com todas as configurações
+
+#### Scripts Rápidos:
+- **`frame-quick`** - Extração de frames via linha de comando
 
 ---
 
@@ -66,6 +74,25 @@ Esta pasta contém todos os scripts de conversão de imagens e vídeos desenvolv
 ./webm-converter
 ```
 
+### **Extratores de Frame**
+
+#### Frame Interativo:
+```bash
+./frame-extractor
+```
+
+#### Frame Rápido:
+```bash
+./frame-quick [pasta] [formato] [qualidade] [largura_max]
+
+# Exemplos:
+./frame-quick                        # Pasta atual, JPG, qualidade 95, 1920px
+./frame-quick ~/Videos               # Pasta específica
+./frame-quick ~/Videos png           # Formato PNG
+./frame-quick ~/Videos jpg 90 2560   # JPG 90, largura 2560px
+./frame-quick ~/Videos webp 85 original  # WebP sem redimensionar
+```
+
 ---
 
 ## ⚙️ **Instalação Global**
@@ -94,6 +121,19 @@ chmod +x mp4-converter webm-converter
 sudo cp mp4-converter webm-converter /usr/local/bin/
 ```
 
+### **Extratores de Frame:**
+```bash
+# Tornar executável
+chmod +x frame-extractor frame-quick
+
+# Copiar para o PATH
+sudo cp frame-extractor frame-quick /usr/local/bin/
+
+# Ou criar pasta local (recomendado)
+mkdir -p ~/.local/bin
+cp frame-extractor frame-quick ~/.local/bin/
+```
+
 ---
 
 ## 📋 **Dependências**
@@ -107,11 +147,35 @@ brew install imagemagick libwebp libavif
 brew reinstall imagemagick
 ```
 
-### **Para Conversores de Vídeo:**
+### **Para Conversores de Vídeo e Extratores de Frame:**
 ```bash
 # FFmpeg
 brew install ffmpeg
 ```
+
+---
+
+## 🔍 **Sistema de Logs**
+
+Todos os conversores agora incluem sistema de logs detalhado:
+
+### **Logs Automáticos:**
+- **Frame Extractor**: `frame_extraction.log`
+- **Frame Quick**: `frame_extraction_quick.log`
+- **WebP V2**: `webp_conversion_v2.log`
+
+### **Informações Registradas:**
+- ✅ Timestamp de todas as operações
+- ✅ Validação de arquivos de entrada
+- ✅ Comandos executados (FFmpeg/ImageMagick)
+- ✅ Erros detalhados com mensagens
+- ✅ Estatísticas de processamento
+- ✅ Limpeza automática de logs antigos
+
+### **Biblioteca de Logs:**
+- **`logging_functions.sh`** - Funções reutilizáveis de log
+- Pode ser integrada em outros conversores
+- Padronização de formato e níveis de log
 
 ---
 
@@ -147,6 +211,24 @@ brew install ffmpeg
 - ✅ Presets de velocidade
 - ✅ Estatísticas de compressão
 - ✅ Interface colorida e intuitiva
+
+### **Extratores de Frame:**
+
+#### **Formatos Suportados:**
+- **Entrada**: MP4, MOV, AVI, MKV, FLV, WMV, WebM, M4V
+- **Saída**: JPG, PNG, WebP
+
+#### **Recursos:**
+- ✅ Extração do primeiro frame
+- ✅ Múltiplos formatos de saída
+- ✅ Redimensionamento automático
+- ✅ Qualidade configurável
+- ✅ Processamento em lote
+- ✅ Interface colorida e intuitiva
+- ✅ Pular arquivos existentes
+- ✅ Validação de vídeos com FFprobe
+- ✅ Sistema de logs detalhado
+- ✅ Tratamento robusto de erros
 
 ---
 
@@ -184,6 +266,12 @@ brew install ffmpeg
 - **CRF**: 30-40 (VP9)
 - **Velocidade**: 2 (recomendado)
 - **Two-pass**: Sim (melhor qualidade)
+
+### **Extratores de Frame:**
+- **JPG**: Qualidade 85-95 (balanço tamanho/qualidade)
+- **PNG**: Sem perda, maior tamanho
+- **WebP**: Qualidade 80-95 (compacto, moderno)
+- **Resolução**: 1920px (Full HD padrão)
 
 ---
 

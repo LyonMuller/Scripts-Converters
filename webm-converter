@@ -1,7 +1,17 @@
 #!/bin/zsh
 
+# ═══════════════════════════════════════════════════════════════
+# WebM Converter - Interactive WebM Video Converter
+# Developed by Lyon Müller
+# Website: https://lyon.dev/
+# GitHub: @lyonmuller
+# 
+# Part of Scripts-Converters Collection
+# High-performance media conversion and optimization tools
+# ═══════════════════════════════════════════════════════════════
+#
 # WebM Video Converter - Interface interativa completa
-# Conversor profissional de vídeos para WebM com VP9
+# Conversor de vídeos para WebM usando codec VP9
 
 # Colors for terminal output
 BLUE='\033[0;34m'

@@ -1,0 +1,453 @@
+#!/bin/zsh
+
+# ═══════════════════════════════════════════════════════════════
+# Compress Quick - Universal Image Compressor
+# Developed by Lyon Müller
+# Website: https://lyon.dev/
+# GitHub: @lyonmuller
+# 
+# Part of Scripts-Converters Collection
+# High-performance media conversion and optimization tools
+# ═══════════════════════════════════════════════════════════════
+#
+# Compress Quick - Compressor rápido universal de imagens
+# Uso: ./compress-quick [pasta] [qualidade] [largura_max] [modo_saida]
+
+# Load logging functions
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/logging_functions.sh" 2>/dev/null || {
+    LOGGING_AVAILABLE=false
+}
+
+# Colors
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+CYAN='\033[0;36m'
+BLUE='\033[0;34m'
+MAGENTA='\033[0;35m'
+NC='\033[0m'
+
+# Default values
+WORK_DIR="${1:-.}"
+QUALITY="${2:-85}"
+MAX_WIDTH="${3:-1920}"
+OUTPUT_MODE="${4:-folder}"
+
+# Show usage
+show_usage() {
+    echo -e "${CYAN}Compress Quick - Compressor Universal Rápido${NC}"
+    echo -e "${YELLOW}═══════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${GREEN}Uso:${NC}"
+    echo -e "  ./compress-quick [pasta] [qualidade] [largura_max] [modo_saida]"
+    echo ""
+    echo -e "${BLUE}Parâmetros:${NC}"
+    echo -e "  ${CYAN}pasta${NC}        - Diretório das imagens (padrão: atual)"
+    echo -e "  ${CYAN}qualidade${NC}    - 1-100 (padrão: 85)"
+    echo -e "  ${CYAN}largura_max${NC}  - pixels ou 'original' (padrão: 1920)"
+    echo -e "  ${CYAN}modo_saida${NC}   - folder/suffix/replace (padrão: folder)"
+    echo ""
+    echo -e "${GREEN}Exemplos:${NC}"
+    echo -e "  ./compress-quick                    # Pasta atual, qualidade 85, 1920px"
+    echo -e "  ./compress-quick ~/Pictures         # Pasta específica"
+    echo -e "  ./compress-quick ~/Pictures 90      # Qualidade 90"
+    echo -e "  ./compress-quick ~/Pictures 90 2560 # Qualidade 90, largura 2560px"
+    echo -e "  ./compress-quick ~/Pictures 75 original folder  # Original sem redimensionar"
+    echo ""
+    echo -e "${MAGENTA}Modos de saída:${NC}"
+    echo -e "  • ${YELLOW}folder${NC}   - Cria pasta 'compressed' (recomendado)"
+    echo -e "  • ${YELLOW}suffix${NC}   - Adiciona '_compressed' ao nome"
+    echo -e "  • ${RED}replace${NC}  - Substitui originais (cuidado!)"
+    echo ""
+    echo -e "${MAGENTA}Formatos suportados:${NC}"
+    echo -e "  • Entrada: JPG, PNG, WebP, AVIF, TIFF, BMP, GIF, HEIC"
+    echo -e "  • Mantém formato original com compressão otimizada"
+    echo ""
+}
+
+# Check dependencies
+check_dependencies() {
+    if ! command -v magick >/dev/null 2>&1; then
+        echo -e "${RED}❌ ImageMagick não encontrado${NC}"
+        echo -e "${CYAN}Instale com: brew install imagemagick${NC}"
+        exit 1
+    fi
+}
+
+# Validate parameters
+validate_params() {
+    # Check directory
+    if [ ! -d "$WORK_DIR" ]; then
+        echo -e "${RED}❌ Diretório não encontrado: $WORK_DIR${NC}"
+        exit 1
+    fi
+    
+    # Check quality
+    if ! [[ "$QUALITY" =~ ^[0-9]+$ ]] || [ "$QUALITY" -lt 1 ] || [ "$QUALITY" -gt 100 ]; then
+        echo -e "${RED}❌ Qualidade inválida: $QUALITY${NC}"
+        echo -e "${YELLOW}Use um valor entre 1-100${NC}"
+        exit 1
+    fi
+    
+    # Check width
+    if [[ "$MAX_WIDTH" != "original" ]]; then
+        if ! [[ "$MAX_WIDTH" =~ ^[0-9]+$ ]] || [ "$MAX_WIDTH" -lt 1 ]; then
+            echo -e "${RED}❌ Largura inválida: $MAX_WIDTH${NC}"
+            echo -e "${YELLOW}Use um número positivo ou 'original'${NC}"
+            exit 1
+        fi
+    fi
+    
+    # Check output mode
+    case "$OUTPUT_MODE" in
+        folder|suffix|replace) ;;
+        *)
+            echo -e "${RED}❌ Modo de saída inválido: $OUTPUT_MODE${NC}"
+            echo -e "${YELLOW}Use: folder, suffix ou replace${NC}"
+            exit 1
+            ;;
+    esac
+}
+
+# Show processing info
+show_info() {
+    echo -e "${CYAN}╔══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║              ${MAGENTA}Compress Quick - Compressão Rápida${CYAN}         ║${NC}"
+    echo -e "${CYAN}╚══════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    echo -e "${BLUE}Configurações:${NC}"
+    echo -e "  ${CYAN}Diretório:${NC} $WORK_DIR"
+    echo -e "  ${CYAN}Qualidade:${NC} $QUALITY"
+    echo -e "  ${CYAN}Resolução:${NC} $MAX_WIDTH"
+    echo -e "  ${CYAN}Modo de saída:${NC} $OUTPUT_MODE"
+    echo ""
+}
+
+# Compress images
+compress_images() {
+    # Get absolute path
+    WORK_DIR=$(cd "$WORK_DIR" && pwd)
+    
+    # Create log file
+    LOG_FILE="${WORK_DIR}/image_compression_quick.log"
+    
+    # Initialize logging if available
+    if [ "$LOGGING_AVAILABLE" != "false" ]; then
+        init_log "$LOG_FILE" "Compress Quick" "$WORK_DIR"
+        log_info "$LOG_FILE" "Quality setting: $QUALITY"
+        log_info "$LOG_FILE" "Max width: $MAX_WIDTH"
+        log_info "$LOG_FILE" "Output mode: $OUTPUT_MODE"
+        
+        # Clean old logs
+        cleanup_old_logs "$WORK_DIR" "image_compression"
+    fi
+    
+    # Create output directory if needed
+    if [ "$OUTPUT_MODE" = "folder" ]; then
+        OUTPUT_DIR="${WORK_DIR}/compressed"
+        mkdir -p "$OUTPUT_DIR"
+    fi
+    
+    # Find image files with validation
+    image_files=()
+    temp_files=()
+    
+    # Use find with null delimiter to handle filenames with spaces
+    while IFS= read -r -d '' file; do
+        temp_files+=("$file")
+    done < <(find "$WORK_DIR" -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.tiff" -o -iname "*.bmp" -o -iname "*.webp" -o -iname "*.gif" -o -iname "*.avif" -o -iname "*.heic" \) -print0)
+    
+    # Validate each file is actually an image using ImageMagick
+    echo -e "${YELLOW}Validando imagens...${NC}"
+    for file in "${temp_files[@]}"; do
+        if magick identify "$file" >/dev/null 2>&1; then
+            image_files+=("$file")
+            if [ "$LOGGING_AVAILABLE" != "false" ]; then
+                log_file_validation "$LOG_FILE" "$file" "image" "true"
+            fi
+        else
+            echo -e "${RED}⚠️  Arquivo inválido ignorado:${NC} $(basename "$file")"
+            if [ "$LOGGING_AVAILABLE" != "false" ]; then
+                log_file_validation "$LOG_FILE" "$file" "image" "false"
+            fi
+        fi
+    done
+    
+    if [ ${#image_files[@]} -eq 0 ]; then
+        echo -e "${RED}❌ Nenhuma imagem válida encontrada em $WORK_DIR${NC}"
+        echo -e "${YELLOW}Formatos suportados: JPG, PNG, WebP, AVIF, TIFF, BMP, GIF, HEIC${NC}"
+        if [ "$LOGGING_AVAILABLE" != "false" ]; then
+            log_error "$LOG_FILE" "No valid image files found"
+        fi
+        exit 1
+    fi
+    
+    echo -e "${GREEN}🖼️  Encontradas ${#image_files[@]} imagem(ns) válida(s)${NC}"
+    case "$OUTPUT_MODE" in
+        "folder")
+            echo -e "${BLUE}📁 Pasta de saída: $OUTPUT_DIR${NC}"
+            ;;
+        "suffix")
+            echo -e "${BLUE}📁 Arquivos com sufixo: *_compressed.*${NC}"
+            ;;
+        "replace")
+            echo -e "${BLUE}📁 Substituindo arquivos originais${NC}"
+            ;;
+    esac
+    echo ""
+    
+    if [ "$LOGGING_AVAILABLE" != "false" ]; then
+        log_info "$LOG_FILE" "Processing ${#image_files[@]} valid image files"
+    fi
+    
+    processed=0
+    errors=0
+    skipped=0
+    total_original_size=0
+    total_compressed_size=0
+    
+    for image in "${image_files[@]}"; do
+        filename=$(basename "$image")
+        name_no_ext="${filename%.*}"
+        extension="${filename##*.}"
+        
+        # Determine output file
+        case "$OUTPUT_MODE" in
+            "replace")
+                output_file="$image"
+                ;;
+            "folder")
+                output_file="${OUTPUT_DIR}/${filename}"
+                ;;
+            "suffix")
+                output_file="${WORK_DIR}/${name_no_ext}_compressed.${extension}"
+                ;;
+        esac
+        
+        # Skip if output already exists (except replace mode)
+        if [ "$OUTPUT_MODE" != "replace" ] && [ -f "$output_file" ]; then
+            echo -e "${YELLOW}⏭️  Pulando${NC} $filename (já existe)"
+            if [ "$LOGGING_AVAILABLE" != "false" ]; then
+                log_info "$LOG_FILE" "Skipped existing file: $filename"
+            fi
+            ((skipped++))
+            continue
+        fi
+        
+        echo -n -e "${BLUE}🗜️  Comprimindo${NC} $filename... "
+        
+        # Get original size
+        original_size=$(stat -f%z "$image" 2>/dev/null || stat -c%s "$image" 2>/dev/null || echo 0)
+        
+        # Build compression command based on format
+        error_log=$(mktemp)
+        
+        # Create temporary file for replace mode
+        if [ "$OUTPUT_MODE" = "replace" ]; then
+            temp_output=$(mktemp).${extension}
+        else
+            temp_output="$output_file"
+        fi
+        
+        # Apply format-specific compression
+        extension_lower=$(echo "$extension" | tr '[:upper:]' '[:lower:]')
+        case "$extension_lower" in
+            jpg|jpeg)
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -quality $QUALITY -interlace Plane -gaussian-blur 0.05 "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -quality $QUALITY -interlace Plane -gaussian-blur 0.05 "$temp_output" 2>"$error_log"
+                fi
+                ;;
+            png)
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -define png:compression-level=9 -define png:compression-strategy=2 "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -define png:compression-level=9 -define png:compression-strategy=2 "$temp_output" 2>"$error_log"
+                fi
+                ;;
+            webp)
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -quality $QUALITY -define webp:method=6 -define webp:alpha-quality=100 "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -quality $QUALITY -define webp:method=6 -define webp:alpha-quality=100 "$temp_output" 2>"$error_log"
+                fi
+                ;;
+            tiff|tif)
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -compress lzw -quality $QUALITY "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -compress lzw -quality $QUALITY "$temp_output" 2>"$error_log"
+                fi
+                ;;
+            bmp)
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -quality $QUALITY "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -quality $QUALITY "$temp_output" 2>"$error_log"
+                fi
+                ;;
+            avif)
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -quality $QUALITY -define avif:speed=6 "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -quality $QUALITY -define avif:speed=6 "$temp_output" 2>"$error_log"
+                fi
+                ;;
+            heic)
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -quality $QUALITY "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -quality $QUALITY "$temp_output" 2>"$error_log"
+                fi
+                ;;
+            gif)
+                # GIF needs special handling to preserve animation
+                if magick identify "$image" | grep -q "\.gif\[1\]"; then
+                    # Animated GIF
+                    if [[ "$MAX_WIDTH" == "original" ]]; then
+                        magick "$image" -coalesce -layers optimize "$temp_output" 2>"$error_log"
+                    else
+                        magick "$image" -coalesce -resize "${MAX_WIDTH}x>" -layers optimize "$temp_output" 2>"$error_log"
+                    fi
+                else
+                    # Static GIF
+                    if [[ "$MAX_WIDTH" == "original" ]]; then
+                        magick "$image" -strip "$temp_output" 2>"$error_log"
+                    else
+                        magick "$image" -resize "${MAX_WIDTH}x>" -strip "$temp_output" 2>"$error_log"
+                    fi
+                fi
+                ;;
+            *)
+                # Generic compression for unknown formats
+                if [[ "$MAX_WIDTH" == "original" ]]; then
+                    magick "$image" -strip -quality $QUALITY "$temp_output" 2>"$error_log"
+                else
+                    magick "$image" -resize "${MAX_WIDTH}x>" -strip -quality $QUALITY "$temp_output" 2>"$error_log"
+                fi
+                ;;
+        esac
+        
+        compress_result=$?
+        
+        if [ $compress_result -eq 0 ] && [ -f "$temp_output" ]; then
+            # Move temp file to final location in replace mode
+            if [ "$OUTPUT_MODE" = "replace" ]; then
+                mv "$temp_output" "$output_file"
+            fi
+            
+            # Get compressed size and calculate savings
+            compressed_size=$(stat -f%z "$output_file" 2>/dev/null || stat -c%s "$output_file" 2>/dev/null || echo 0)
+            
+            if [ "$compressed_size" -gt 0 ]; then
+                saved_bytes=$((original_size - compressed_size))
+                total_original_size=$((total_original_size + original_size))
+                total_compressed_size=$((total_compressed_size + compressed_size))
+                
+                if [ $saved_bytes -gt 0 ]; then
+                    reduction=$(( saved_bytes * 100 / original_size ))
+                    if command -v numfmt >/dev/null 2>&1; then
+                        size_formatted=$(numfmt --to=iec --suffix=B $compressed_size 2>/dev/null || echo "${compressed_size}B")
+                        echo -e "${GREEN}✓${NC} ($size_formatted, -${reduction}%)"
+                    else
+                        echo -e "${GREEN}✓${NC} (${reduction}% redução)"
+                    fi
+                else
+                    if command -v numfmt >/dev/null 2>&1; then
+                        size_formatted=$(numfmt --to=iec --suffix=B $compressed_size 2>/dev/null || echo "${compressed_size}B")
+                        echo -e "${GREEN}✓${NC} ($size_formatted)"
+                    else
+                        echo -e "${GREEN}✓${NC}"
+                    fi
+                fi
+                
+                if [ "$LOGGING_AVAILABLE" != "false" ]; then
+                    log_processing_result "$LOG_FILE" "$filename" "true" ""
+                    log_info "$LOG_FILE" "Original: $original_size bytes, Compressed: $compressed_size bytes, Saved: $saved_bytes bytes"
+                fi
+                ((processed++))
+            else
+                echo -e "${RED}✗${NC} (arquivo vazio)"
+                if [ "$LOGGING_AVAILABLE" != "false" ]; then
+                    log_processing_result "$LOG_FILE" "$filename" "false" "Empty output file"
+                fi
+                ((errors++))
+            fi
+        else
+            echo -e "${RED}✗${NC}"
+            error_msg=$(cat "$error_log")
+            if [ "$LOGGING_AVAILABLE" != "false" ]; then
+                log_processing_result "$LOG_FILE" "$filename" "false" "$error_msg"
+            fi
+            ((errors++))
+        fi
+        
+        rm -f "$error_log"
+    done
+    
+    echo ""
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║${GREEN}                   COMPRESSÃO CONCLUÍDA!                     ${CYAN}║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    echo -e "${GREEN}✅ Processadas:${NC} $processed"
+    
+    if [ $skipped -gt 0 ]; then
+        echo -e "${YELLOW}⏭️  Puladas:${NC} $skipped"
+    fi
+    
+    if [ $errors -gt 0 ]; then
+        echo -e "${RED}❌ Erros:${NC} $errors"
+    fi
+    
+    # Show total savings
+    if [ $total_original_size -gt 0 ] && [ $processed -gt 0 ]; then
+        total_saved=$((total_original_size - total_compressed_size))
+        if [ $total_saved -gt 0 ]; then
+            total_reduction=$(( total_saved * 100 / total_original_size ))
+            if command -v numfmt >/dev/null 2>&1; then
+                original_formatted=$(numfmt --to=iec --suffix=B $total_original_size 2>/dev/null || echo "${total_original_size}B")
+                compressed_formatted=$(numfmt --to=iec --suffix=B $total_compressed_size 2>/dev/null || echo "${total_compressed_size}B")
+                saved_formatted=$(numfmt --to=iec --suffix=B $total_saved 2>/dev/null || echo "${total_saved}B")
+                echo -e "${MAGENTA}💾 Original total:${NC} $original_formatted"
+                echo -e "${MAGENTA}💾 Comprimido total:${NC} $compressed_formatted"
+                echo -e "${MAGENTA}💾 Espaço economizado:${NC} $saved_formatted (${total_reduction}%)"
+            else
+                echo -e "${MAGENTA}💾 Redução total:${NC} ${total_reduction}%"
+            fi
+        fi
+    fi
+    
+    # Final log entry and show log info
+    if [ "$LOGGING_AVAILABLE" != "false" ]; then
+        log_final_stats "$LOG_FILE" "Compress Quick" "$processed" "$errors" "$skipped"
+        show_log_info "$LOG_FILE" "$errors"
+    fi
+    
+    echo ""
+}
+
+# Main execution
+main() {
+    # Show help if requested
+    if [[ "$1" == "-h" || "$1" == "--help" || "$1" == "help" ]]; then
+        show_usage
+        exit 0
+    fi
+    
+    check_dependencies
+    validate_params
+    show_info
+    compress_images
+    
+    echo -e "${GREEN}🎉 Compressão universal completa!${NC}"
+    echo ""
+    echo -e "${CYAN}☕ Gostou do script? Me pague um café! ☕${NC}"
+    echo -e "${YELLOW}PIX: pix@lyon.dev${NC}"
+    echo -e "${GREEN}Obrigado por usar Scripts-Converters! 🚀${NC}"
+}
+
+# Run main function
+main "$@"

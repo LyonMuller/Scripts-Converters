@@ -1,5 +1,15 @@
 #!/bin/zsh
 
+# ═══════════════════════════════════════════════════════════════
+# AVIF Quick - Advanced AVIF Quick Converter
+# Developed by Lyon Müller
+# Website: https://lyon.dev/
+# GitHub: @lyonmuller
+# 
+# Part of Scripts-Converters Collection
+# High-performance media conversion and optimization tools
+# ═══════════════════════════════════════════════════════════════
+#
 # AVIF Quick Converter - Versão simplificada para linha de comando
 # Uso: avif-quick [diretório] [qualidade] [largura_max] [velocidade]
 
@@ -175,6 +185,10 @@ if [ "$count" -gt 0 ]; then
     echo -e "${BLUE}Redução:${NC} ${total_reduction}%"
     echo -e "${BLUE}Pasta:${NC} $WORK_DIR/$OUTPUT_DIR/"
     echo -e "${PURPLE}═══════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${CYAN}☕ Gostou do script? Me pague um café! ☕${NC}"
+    echo -e "${YELLOW}PIX: pix@lyon.dev${NC}"
+    echo -e "${GREEN}Obrigado por usar Scripts-Converters! 🚀${NC}"
 else
     echo -e "${YELLOW}⚠️  Nenhuma imagem foi convertida${NC}"
 fi

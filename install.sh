@@ -1,5 +1,15 @@
 #!/bin/zsh
 
+# ═══════════════════════════════════════════════════════════════
+# Scripts-Converters Installer
+# Developed by Lyon Müller
+# Website: https://lyon.dev/
+# GitHub: @lyonmuller
+# 
+# Part of Scripts-Converters Collection
+# High-performance media conversion and optimization tools
+# ═══════════════════════════════════════════════════════════════
+#
 # Script de Instalação dos Conversores
 # Instala todos os conversores de imagem e vídeo no sistema
 
@@ -92,6 +102,8 @@ echo ""
 # List of scripts to install
 IMAGE_SCRIPTS=("image-converter" "webp-converter" "webp-quick" "avif-converter" "avif-quick")
 VIDEO_SCRIPTS=("mp4-converter" "webm-converter")
+FRAME_SCRIPTS=("frame-extractor" "frame-quick")
+COMPRESS_SCRIPTS=("image-compressor" "compress-quick")
 
 # Install image converters
 echo -e "${MAGENTA}📸 Instalando conversores de imagem...${NC}"
@@ -120,6 +132,54 @@ echo ""
 # Install video converters
 echo -e "${BLUE}🎬 Instalando conversores de vídeo...${NC}"
 for script in "${VIDEO_SCRIPTS[@]}"; do
+    if [ -f "$script" ]; then
+        if [ "$NEED_SUDO" = true ]; then
+            sudo cp "$script" "$INSTALL_DIR/"
+            sudo chmod +x "$INSTALL_DIR/$script"
+        else
+            cp "$script" "$INSTALL_DIR/"
+            chmod +x "$INSTALL_DIR/$script"
+        fi
+        
+        if [ $? -eq 0 ]; then
+            echo -e "  ${GREEN}✓${NC} $script"
+        else
+            echo -e "  ${RED}✗${NC} $script (erro na instalação)"
+        fi
+    else
+        echo -e "  ${YELLOW}↷${NC} $script (não encontrado)"
+    fi
+done
+
+echo ""
+
+# Install frame extractors
+echo -e "${PURPLE}📷 Instalando extratores de frame...${NC}"
+for script in "${FRAME_SCRIPTS[@]}"; do
+    if [ -f "$script" ]; then
+        if [ "$NEED_SUDO" = true ]; then
+            sudo cp "$script" "$INSTALL_DIR/"
+            sudo chmod +x "$INSTALL_DIR/$script"
+        else
+            cp "$script" "$INSTALL_DIR/"
+            chmod +x "$INSTALL_DIR/$script"
+        fi
+        
+        if [ $? -eq 0 ]; then
+            echo -e "  ${GREEN}✓${NC} $script"
+        else
+            echo -e "  ${RED}✗${NC} $script (erro na instalação)"
+        fi
+    else
+        echo -e "  ${YELLOW}↷${NC} $script (não encontrado)"
+    fi
+done
+
+echo ""
+
+# Install image compressors
+echo -e "${MAGENTA}🗃 Instalando compressores de imagem...${NC}"
+for script in "${COMPRESS_SCRIPTS[@]}"; do
     if [ -f "$script" ]; then
         if [ "$NEED_SUDO" = true ]; then
             sudo cp "$script" "$INSTALL_DIR/"
@@ -205,6 +265,14 @@ echo ""
 echo -e "${BLUE}Conversores de Vídeo:${NC}"
 echo -e "  ${GREEN}mp4-converter${NC}     - MP4 interativo"
 echo -e "  ${GREEN}webm-converter${NC}    - WebM interativo"
+echo ""
+echo -e "${BLUE}Extratores de Frame:${NC}"
+echo -e "  ${GREEN}frame-extractor${NC}   - Frame interativo"
+echo -e "  ${GREEN}frame-quick${NC}       - Frame rápido"
+echo ""
+echo -e "${BLUE}Compressores de Imagem:${NC}"
+echo -e "  ${GREEN}image-compressor${NC}  - Compressor interativo"
+echo -e "  ${GREEN}compress-quick${NC}    - Compressor rápido"
 echo ""
 
 if [ "$INSTALL_DIR" = "$HOME/.local/bin" ]; then

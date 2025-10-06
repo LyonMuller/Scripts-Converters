@@ -1,0 +1,9 @@
+# ═══════════════════════════════════════════════════════════════
+# SCRIPT_NAME
+# Developed by Lyon Müller
+# Website: https://lyon.dev/
+# GitHub: @lyonmuller
+# 
+# Part of Scripts-Converters Collection
+# High-performance media conversion and optimization tools
+# ═══════════════════════════════════════════════════════════════

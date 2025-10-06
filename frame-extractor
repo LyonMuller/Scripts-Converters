@@ -1,0 +1,409 @@
+#!/bin/zsh
+
+# ═══════════════════════════════════════════════════════════════
+# Frame Extractor - Video Frame Extraction Tool
+# Developed by Lyon Müller
+# Website: https://lyon.dev/
+# GitHub: @lyonmuller
+# 
+# Part of Scripts-Converters Collection
+# High-performance media conversion and optimization tools
+# ═══════════════════════════════════════════════════════════════
+#
+# Frame Extractor - Captura o primeiro frame de vídeos
+# Extrai frames de vídeos MP4, MOV, AVI, MKV, etc.
+
+# Colors
+BLUE='\033[0;34m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+PURPLE='\033[0;95m'
+NC='\033[0m'
+
+# Default values
+DEFAULT_FORMAT="jpg"
+DEFAULT_QUALITY="95"
+DEFAULT_WIDTH="1920"
+
+# Show header
+show_header() {
+    clear
+    echo -e "${CYAN}╔═══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║                    ${MAGENTA}Frame Extractor${CYAN}                      ║${NC}"
+    echo -e "${CYAN}║           ${YELLOW}Captura o Primeiro Frame de Vídeos${CYAN}              ║${NC}"
+    echo -e "${CYAN}╚═══════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+# Check dependencies
+check_dependencies() {
+    if ! command -v ffmpeg >/dev/null 2>&1; then
+        echo -e "${RED}❌ FFmpeg não encontrado${NC}"
+        echo -e "${CYAN}Instale com: brew install ffmpeg${NC}"
+        exit 1
+    fi
+}
+
+# Show directory selection
+select_directory() {
+    show_header
+    echo -e "${BLUE}📁 Seleção de Diretório${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "Diretório atual: ${CYAN}$(pwd)${NC}"
+    
+    # Count video files
+    video_count=$(find . -maxdepth 1 -type f \( -iname "*.mp4" -o -iname "*.mov" -o -iname "*.avi" -o -iname "*.mkv" -o -iname "*.flv" -o -iname "*.wmv" -o -iname "*.webm" -o -iname "*.m4v" \) | wc -l | tr -d ' ')
+    
+    echo -e "${MAGENTA}🎬 Vídeos encontrados: ${video_count}${NC}"
+    echo ""
+    
+    echo -e "1) ${GREEN}Usar diretório atual${NC}"
+    echo -e "2) ${YELLOW}Escolher outro diretório${NC}"
+    echo -e "3) ${RED}Voltar${NC}"
+    echo ""
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha (1-3): ${NC}"
+        read dir_choice
+        
+        case $dir_choice in
+            1)
+                WORK_DIR="$(pwd)"
+                break
+                ;;
+            2)
+                echo -n -e "${CYAN}Digite o caminho completo: ${NC}"
+                read custom_dir
+                
+                if [ -d "$custom_dir" ]; then
+                    WORK_DIR="$custom_dir"
+                    break
+                else
+                    echo -e "${RED}❌ Diretório não existe${NC}"
+                fi
+                ;;
+            3)
+                return 1
+                ;;
+            *)
+                echo -e "${RED}❌ Opção inválida${NC}"
+                ;;
+        esac
+    done
+    
+    return 0
+}
+
+# Configure extraction settings
+configure_settings() {
+    show_header
+    echo -e "${BLUE}⚙️ Configurações de Extração${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    
+    # Format selection
+    echo -e "${CYAN}📸 Formato da imagem:${NC}"
+    echo -e "1) ${GREEN}JPG${NC} (padrão, menor tamanho)"
+    echo -e "2) ${YELLOW}PNG${NC} (sem perda de qualidade)"
+    echo -e "3) ${PURPLE}WebP${NC} (moderna, compacta)"
+    echo ""
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha o formato (1-3) [1]: ${NC}"
+        read format_choice
+        
+        case ${format_choice:-1} in
+            1) OUTPUT_FORMAT="jpg"; break ;;
+            2) OUTPUT_FORMAT="png"; break ;;
+            3) OUTPUT_FORMAT="webp"; break ;;
+            *) echo -e "${RED}❌ Opção inválida${NC}" ;;
+        esac
+    done
+    
+    # Quality setting (only for JPG and WebP)
+    if [[ "$OUTPUT_FORMAT" == "jpg" || "$OUTPUT_FORMAT" == "webp" ]]; then
+        echo ""
+        echo -e "${CYAN}🎯 Qualidade da imagem:${NC}"
+        echo -e "1) ${GREEN}Alta (95)${NC}"
+        echo -e "2) ${YELLOW}Média (85)${NC}"
+        echo -e "3) ${RED}Baixa (75)${NC}"
+        echo -e "4) ${BLUE}Personalizada${NC}"
+        echo ""
+        
+        while true; do
+            echo -n -e "${YELLOW}Escolha a qualidade (1-4) [1]: ${NC}"
+            read quality_choice
+            
+            case ${quality_choice:-1} in
+                1) QUALITY="95"; break ;;
+                2) QUALITY="85"; break ;;
+                3) QUALITY="75"; break ;;
+                4) 
+                    echo -n -e "${CYAN}Digite a qualidade (1-100): ${NC}"
+                    read custom_quality
+                    if [[ "$custom_quality" =~ ^[0-9]+$ ]] && [ "$custom_quality" -ge 1 ] && [ "$custom_quality" -le 100 ]; then
+                        QUALITY="$custom_quality"
+                        break
+                    else
+                        echo -e "${RED}❌ Qualidade inválida${NC}"
+                    fi
+                    ;;
+                *) echo -e "${RED}❌ Opção inválida${NC}" ;;
+            esac
+        done
+    else
+        QUALITY="100"
+    fi
+    
+    # Resolution setting
+    echo ""
+    echo -e "${CYAN}📐 Resolução máxima:${NC}"
+    echo -e "1) ${GREEN}1920px${NC} (Full HD)"
+    echo -e "2) ${YELLOW}2560px${NC} (2K)"
+    echo -e "3) ${BLUE}3840px${NC} (4K)"
+    echo -e "4) ${PURPLE}Original${NC} (sem redimensionar)"
+    echo -e "5) ${MAGENTA}Personalizada${NC}"
+    echo ""
+    
+    while true; do
+        echo -n -e "${YELLOW}Escolha a resolução (1-5) [1]: ${NC}"
+        read res_choice
+        
+        case ${res_choice:-1} in
+            1) MAX_WIDTH="1920"; break ;;
+            2) MAX_WIDTH="2560"; break ;;
+            3) MAX_WIDTH="3840"; break ;;
+            4) MAX_WIDTH="original"; break ;;
+            5) 
+                echo -n -e "${CYAN}Digite a largura máxima (px): ${NC}"
+                read custom_width
+                if [[ "$custom_width" =~ ^[0-9]+$ ]] && [ "$custom_width" -gt 0 ]; then
+                    MAX_WIDTH="$custom_width"
+                    break
+                else
+                    echo -e "${RED}❌ Largura inválida${NC}"
+                fi
+                ;;
+            *) echo -e "${RED}❌ Opção inválida${NC}" ;;
+        esac
+    done
+}
+
+# Extract frames
+extract_frames() {
+    show_header
+    echo -e "${BLUE}🎬 Extraindo Frames${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    
+    echo -e "${CYAN}Diretório:${NC} $WORK_DIR"
+    echo -e "${CYAN}Formato:${NC} $OUTPUT_FORMAT"
+    echo -e "${CYAN}Qualidade:${NC} $QUALITY"
+    echo -e "${CYAN}Resolução:${NC} $MAX_WIDTH"
+    echo ""
+    
+    # Create output directory
+    OUTPUT_DIR="${WORK_DIR}/extracted_frames"
+    LOG_FILE="${WORK_DIR}/frame_extraction.log"
+    mkdir -p "$OUTPUT_DIR"
+    
+    # Initialize log file
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Frame extraction started" > "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Working directory: $WORK_DIR" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Output format: $OUTPUT_FORMAT" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Quality: $QUALITY" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Max width: $MAX_WIDTH" >> "$LOG_FILE"
+    
+    # Find video files with better validation
+    video_files=()
+    temp_files=()
+    
+    # Use find with null delimiter to handle filenames with spaces
+    while IFS= read -r -d '' file; do
+        temp_files+=("$file")
+    done < <(find "$WORK_DIR" -maxdepth 1 -type f \( -iname "*.mp4" -o -iname "*.mov" -o -iname "*.avi" -o -iname "*.mkv" -o -iname "*.flv" -o -iname "*.wmv" -o -iname "*.webm" -o -iname "*.m4v" \) -print0)
+    
+    # Validate each file is actually a video using ffprobe
+    for file in "${temp_files[@]}"; do
+        if ffprobe -v quiet -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$file" >/dev/null 2>&1; then
+            video_files+=("$file")
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] Valid video found: $(basename "$file")" >> "$LOG_FILE"
+        else
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] Invalid video file skipped: $(basename "$file")" >> "$LOG_FILE"
+        fi
+    done
+    
+    if [ ${#video_files[@]} -eq 0 ]; then
+        echo -e "${RED}❌ Nenhum vídeo válido encontrado${NC}"
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] No valid video files found" >> "$LOG_FILE"
+        echo -n -e "${YELLOW}Pressione Enter para continuar...${NC}"
+        read
+        return
+    fi
+    
+    echo -e "${GREEN}📹 Processando ${#video_files[@]} vídeo(s) válido(s)...${NC}"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Processing ${#video_files[@]} valid video files" >> "$LOG_FILE"
+    echo ""
+    
+    processed=0
+    errors=0
+    
+    for video in "${video_files[@]}"; do
+        filename=$(basename "$video")
+        name_no_ext="${filename%.*}"
+        output_file="${OUTPUT_DIR}/${name_no_ext}_frame.${OUTPUT_FORMAT}"
+        
+        # Skip if output already exists
+        if [ -f "$output_file" ]; then
+            echo -e "${YELLOW}⏭️  Pulando${NC} $filename (já existe)"
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] Skipped existing file: $filename" >> "$LOG_FILE"
+            continue
+        fi
+        
+        echo -n -e "${BLUE}🎯 Processando${NC} $filename... "
+        
+        # Build FFmpeg command
+        if [[ "$MAX_WIDTH" == "original" ]]; then
+            scale_filter=""
+        else
+            scale_filter="-vf"
+            scale_params="scale=${MAX_WIDTH}:-1:flags=lanczos"
+        fi
+        
+        # Extract first frame with detailed logging
+        error_log=$(mktemp)
+        if [ -n "$scale_filter" ]; then
+            ffmpeg -i "$video" -ss 00:00:01 -vframes 1 $scale_filter "$scale_params" -q:v $QUALITY "$output_file" -y >/dev/null 2>"$error_log"
+            ffmpeg_result=$?
+        else
+            ffmpeg -i "$video" -ss 00:00:01 -vframes 1 -q:v $QUALITY "$output_file" -y >/dev/null 2>"$error_log"
+            ffmpeg_result=$?
+        fi
+        
+        if [ $ffmpeg_result -eq 0 ]; then
+            echo -e "${GREEN}✓${NC}"
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] SUCCESS: Extracted frame from $filename" >> "$LOG_FILE"
+            ((processed++))
+        else
+            echo -e "${RED}✗${NC}"
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR: Failed to extract frame from $filename" >> "$LOG_FILE"
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] FFmpeg error: $(cat "$error_log")" >> "$LOG_FILE"
+            ((errors++))
+        fi
+        rm -f "$error_log"
+    done
+    
+    echo ""
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║${GREEN}                    EXTRAÇÃO CONCLUÍDA!                      ${CYAN}║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    echo -e "${GREEN}✅ Processados:${NC} $processed"
+    echo -e "${RED}❌ Erros:${NC} $errors"
+    echo -e "${CYAN}📁 Pasta de saída:${NC} $OUTPUT_DIR"
+    
+    # Final log entry
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Frame extraction completed - Processed: $processed, Errors: $errors" >> "$LOG_FILE"
+    
+    if [ $errors -gt 0 ]; then
+        echo -e "${BLUE}📋 Log de erros:${NC} $LOG_FILE"
+    fi
+    echo ""
+    
+    # Show file sizes
+    if [ $processed -gt 0 ]; then
+        total_size=$(du -sh "$OUTPUT_DIR" 2>/dev/null | cut -f1)
+        echo -e "${MAGENTA}💾 Tamanho total:${NC} $total_size"
+        echo ""
+    fi
+    
+    echo -n -e "${YELLOW}Pressione Enter para continuar...${NC}"
+    read
+}
+
+# Show help
+show_help() {
+    show_header
+    echo -e "${BLUE}📖 Ajuda - Frame Extractor${NC}"
+    echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${GREEN}O que faz:${NC}"
+    echo -e "  • Extrai o primeiro frame de vídeos"
+    echo -e "  • Suporta MP4, MOV, AVI, MKV, WebM, etc."
+    echo -e "  • Múltiplos formatos de saída (JPG, PNG, WebP)"
+    echo -e "  • Redimensionamento automático"
+    echo ""
+    echo -e "${CYAN}Formatos suportados:${NC}"
+    echo -e "  • ${YELLOW}Entrada:${NC} MP4, MOV, AVI, MKV, FLV, WMV, WebM, M4V"
+    echo -e "  • ${YELLOW}Saída:${NC} JPG, PNG, WebP"
+    echo ""
+    echo -e "${MAGENTA}Dicas:${NC}"
+    echo -e "  • JPG: menor tamanho, boa qualidade"
+    echo -e "  • PNG: sem perda, maior tamanho"
+    echo -e "  • WebP: moderno, compacto"
+    echo -e "  • Use qualidade 85-95 para JPG/WebP"
+    echo ""
+    echo -e "${BLUE}Versões rápidas:${NC}"
+    echo -e "  • ${GREEN}frame-quick${NC} - versão linha de comando"
+    echo ""
+    
+    echo -n -e "${YELLOW}Pressione Enter para voltar...${NC}"
+    read
+}
+
+# Main menu
+main_menu() {
+    while true; do
+        show_header
+        
+        echo -e "${BLUE}🏠 Menu Principal${NC}"
+        echo -e "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
+        echo ""
+        echo -e "1) ${GREEN}🚀 Extração Rápida${NC} (configurações padrão)"
+        echo -e "2) ${CYAN}⚙️  Extração Personalizada${NC} (configuração detalhada)"
+        echo -e "3) ${YELLOW}❓ Ajuda${NC}"
+        echo -e "4) ${RED}🚪 Sair${NC}"
+        echo ""
+        
+        echo -n -e "${YELLOW}Escolha uma opção (1-4): ${NC}"
+        read choice
+        
+        case $choice in
+            1)
+                # Quick extraction with defaults
+                if select_directory; then
+                    OUTPUT_FORMAT="$DEFAULT_FORMAT"
+                    QUALITY="$DEFAULT_QUALITY"
+                    MAX_WIDTH="$DEFAULT_WIDTH"
+                    extract_frames
+                fi
+                ;;
+            2)
+                # Custom extraction
+                if select_directory; then
+                    configure_settings
+                    extract_frames
+                fi
+                ;;
+            3)
+                show_help
+                ;;
+            4)
+                echo -e "\n${GREEN}👋 Obrigado por usar o Frame Extractor!${NC}"
+                exit 0
+                ;;
+            *)
+                echo -e "${RED}❌ Opção inválida. Digite um número de 1 a 4.${NC}"
+                sleep 2
+                ;;
+        esac
+    done
+}
+
+# Initialize
+check_dependencies
+main_menu
